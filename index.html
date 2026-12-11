@@ -1,0 +1,1820 @@
+<!DOCTYPE html>
+<html lang="it">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>I Nostri Viaggi da Milano — Mappa &amp; Cronologia</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Google Fonts: Inter & Playfair Display -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;0,700;1,600&display=swap"
+      rel="stylesheet"
+    />
+
+    <!-- Leaflet CSS & JS -->
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+
+    <style>
+      :root {
+        --bg-night: #080d1a;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: 'Inter', system-ui, -apple-system, sans-serif;
+        background-color: #020617;
+        color: #f8fafc;
+        margin: 0;
+        overflow-x: hidden;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        -webkit-tap-highlight-color: rgba(245, 158, 11, 0.2);
+      }
+
+      .font-serif-display {
+        font-family: 'Playfair Display', Georgia, serif;
+      }
+
+      ::-webkit-scrollbar {
+        width: 6px;
+        height: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: rgba(15, 23, 42, 0.5);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: rgba(148, 163, 184, 0.35);
+        border-radius: 9999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: rgba(245, 158, 11, 0.65);
+      }
+
+      #travelMap {
+        width: 100%;
+        height: 100%;
+        min-height: 360px;
+        background: #e2e8f0;
+        z-index: 1;
+      }
+
+      #travelMap.map-style-dark {
+        background: #0b1220;
+      }
+
+      #travelMap.map-style-dark .leaflet-tile-pane {
+        filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%);
+      }
+
+      #travelMap.map-style-illustrated {
+        background: #f8fafc;
+      }
+
+      #travelMap.map-style-illustrated .leaflet-tile-pane {
+        filter: saturate(65%) brightness(105%) contrast(92%);
+      }
+
+      .leaflet-popup-content-wrapper {
+        background: rgba(15, 23, 42, 0.96);
+        color: #f8fafc;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 16px;
+        box-shadow: 0 20px 45px rgba(2, 6, 23, 0.55);
+      }
+      .leaflet-popup-tip {
+        background: rgba(15, 23, 42, 0.96);
+      }
+      .leaflet-popup-close-button {
+        color: #94a3b8 !important;
+      }
+
+      @keyframes pulseRing {
+        0% { transform: scale(0.85); opacity: 0.95; }
+        70% { transform: scale(2.15); opacity: 0; }
+        100% { transform: scale(2.15); opacity: 0; }
+      }
+
+      .pin-pulse {
+        animation: pulseRing 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+      }
+
+      @keyframes confettiFall {
+        0% { transform: translateY(-20px) rotate(0deg); opacity: 1; }
+        100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+      }
+      .confetti-piece {
+        position: fixed;
+        top: -12px;
+        width: 10px;
+        height: 16px;
+        border-radius: 3px;
+        pointer-events: none;
+        z-index: 9999;
+        animation: confettiFall linear forwards;
+      }
+
+      body.presentation-mode .edit-only-control {
+        display: none !important;
+      }
+
+      body.presentation-mode.lock-edit-button #togglePresentationBtn {
+        display: none !important;
+      }
+
+      @media (max-width: 1023px) {
+        #travelMap {
+          height: 320px;
+          min-height: 290px;
+        }
+      }
+
+      @media (min-width: 1024px) {
+        #travelMap {
+          height: 100%;
+          min-height: 450px;
+        }
+      }
+
+      .photo-slot-img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+    </style>
+  </head>
+
+  <body class="presentation-mode min-h-screen flex flex-col bg-slate-950 text-slate-100 selection:bg-amber-500/30 selection:text-amber-200">
+    <!-- Toast notifiche -->
+    <div
+      id="toastBox"
+      class="fixed bottom-5 right-5 z-[9998] max-w-sm rounded-2xl border border-amber-400/40 bg-slate-900/95 px-4 py-3 text-xs sm:text-sm font-medium text-amber-100 shadow-2xl backdrop-blur-md transition-all duration-300 opacity-0 translate-y-4 pointer-events-none"
+      role="status"
+      aria-live="polite"
+    ></div>
+
+    <!-- Modale Lightbox Foto -->
+    <div
+      id="photoLightboxModal"
+      class="fixed inset-0 z-[9995] hidden items-center justify-center bg-slate-950/90 p-4 backdrop-blur-md"
+    >
+      <div class="relative max-w-3xl w-full rounded-3xl border border-white/15 bg-slate-900 p-3 sm:p-4 shadow-2xl">
+        <div class="flex items-center justify-between gap-3 mb-2.5 px-1">
+          <p id="lightboxCaption" class="text-xs sm:text-sm font-semibold text-amber-200 truncate">Ricordo di viaggio</p>
+          <button
+            id="closeLightboxBtn"
+            type="button"
+            class="rounded-xl border border-white/15 bg-white/10 hover:bg-white/20 px-3 py-1.5 text-xs font-semibold text-white transition cursor-pointer"
+          >
+            Chiudi &#10005;
+          </button>
+        </div>
+        <div class="overflow-hidden rounded-2xl bg-slate-950 flex items-center justify-center max-h-[75vh]">
+          <img id="lightboxImage" src="" alt="Foto ricordo ingrandita" class="max-h-[75vh] w-auto object-contain" />
+        </div>
+      </div>
+    </div>
+
+    <!-- HEADER PRINCIPALE -->
+    <header class="sticky top-0 z-30 border-b border-white/10 bg-slate-950/90 backdrop-blur-xl">
+      <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div
+            class="h-10 w-10 rounded-2xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 flex items-center justify-center text-slate-950 font-extrabold text-lg shadow-lg shadow-amber-500/20 shrink-0"
+          >
+            &#9992;
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="font-serif-display text-lg sm:text-xl font-bold text-white tracking-tight truncate">
+                I Nostri Viaggi da Milano
+              </h1>
+              <span
+                class="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300"
+              >
+                2021 &#8594; 2027
+              </span>
+            </div>
+            <p class="text-xs text-slate-400 truncate">
+              Ogni partenza dal nostro punto fisso: <strong class="text-slate-200">Milano</strong>
+            </p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <div
+            class="flex items-center gap-2 rounded-2xl border border-sky-400/25 bg-sky-400/10 px-3 py-1.5 text-xs"
+            title="Chilometri totali percorsi insieme andata e ritorno da Milano"
+          >
+            <span class="text-sky-300 font-semibold">&#129517; Km percorsi:</span>
+            <span id="headerTotalKm" class="font-extrabold text-white">0 km</span>
+          </div>
+
+          <div
+            class="hidden md:flex items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-3 py-1.5 text-xs"
+          >
+            <span class="text-slate-400">Viaggi registrati:</span>
+            <span id="headerTripCount" class="font-bold text-amber-300">13</span>
+          </div>
+
+          <button
+            id="togglePresentationBtn"
+            type="button"
+            class="rounded-2xl border border-rose-400/40 bg-rose-500/15 hover:bg-rose-500/25 px-3.5 py-2 text-xs font-semibold text-rose-200 transition cursor-pointer flex items-center gap-1.5"
+          >
+            <span id="presentationIcon">&#9999;&#65039;</span>
+            <span id="presentationLabel">Esci da Modalit&agrave; Regalo</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- CONTENUTO PRINCIPALE -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto px-3 sm:px-6 py-4 grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- CRONOLOGIA & FILTRI -->
+      <section
+        id="timelineSection"
+        class="order-3 lg:order-none lg:col-span-4 xl:col-span-3 flex flex-col rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur-md overflow-hidden shadow-xl max-h-[340px] sm:max-h-[400px] lg:max-h-[calc(100dvh-105px)]"
+      >
+        <div class="p-4 border-b border-white/10 space-y-3">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-300">Cronologia Viaggi</h2>
+            <div class="flex items-center gap-1.5">
+              <button
+                id="prevStepBtn"
+                type="button"
+                title="Tappa precedente"
+                class="rounded-xl border border-white/10 bg-white/5 hover:bg-white/15 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
+              >
+                &#8592; Prec
+              </button>
+              <button
+                id="nextStepBtn"
+                type="button"
+                title="Tappa successiva"
+                class="rounded-xl border border-amber-400/30 bg-amber-400/15 hover:bg-amber-400/25 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition cursor-pointer"
+              >
+                Succ &#8594;
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <select
+              id="yearFilter"
+              aria-label="Filtra per anno"
+              class="rounded-xl border border-white/10 bg-slate-950/90 px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
+            >
+              <option value="ALL">Tutti gli anni</option>
+              <option value="2021">2021 (Inizio)</option>
+              <option value="2022">2022</option>
+              <option value="2023">2023</option>
+              <option value="2024">2024</option>
+              <option value="2025">2025</option>
+              <option value="2026">2026</option>
+              <option value="2027">2027</option>
+            </select>
+
+            <select
+              id="modeFilter"
+              aria-label="Filtra per mezzo"
+              class="rounded-xl border border-white/10 bg-slate-950/90 px-2.5 py-2 text-xs text-slate-200 focus:outline-none focus:border-amber-400"
+            >
+              <option value="ALL">Tutti i mezzi</option>
+              <option value="car">&#128663; In Auto</option>
+              <option value="flight">&#9992;&#65039; In Aereo</option>
+            </select>
+          </div>
+        </div>
+
+        <div id="timelineList" class="flex-1 overflow-y-auto p-3 space-y-2"></div>
+      </section>
+
+      <!-- MAPPA INTERATTIVA -->
+      <section
+        id="mapSection"
+        class="order-1 lg:order-none lg:col-span-5 xl:col-span-6 flex flex-col rounded-3xl border border-white/10 bg-slate-900/75 backdrop-blur-md overflow-hidden shadow-xl relative min-h-[310px] sm:min-h-[420px] lg:max-h-[calc(100dvh-105px)]"
+      >
+        <div
+          class="px-4 py-2.5 border-b border-white/10 bg-slate-950/80 flex flex-wrap items-center justify-between gap-2 z-20"
+        >
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <button
+              id="styleGoogleBtn"
+              type="button"
+              class="rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-sky-500 text-slate-950 shadow"
+            >
+              &#128506;&#65039; Stradale
+            </button>
+            <button
+              id="styleIllustratedBtn"
+              type="button"
+              class="rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-white/5 text-slate-300 hover:bg-white/15"
+            >
+              &#9992;&#65039; Illustrata
+            </button>
+            <button
+              id="styleDarkBtn"
+              type="button"
+              class="rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-white/5 text-slate-300 hover:bg-white/15"
+            >
+              &#127769; Notte
+            </button>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <button
+              id="toggleZoomScopeBtn"
+              type="button"
+              class="rounded-xl border border-white/15 bg-white/5 hover:bg-white/15 px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition cursor-pointer"
+            >
+              &#127757; Planisfero
+            </button>
+            <button
+              id="resetMapViewBtn"
+              type="button"
+              class="rounded-xl border border-amber-400/30 bg-amber-400/10 hover:bg-amber-400/20 px-2.5 py-1.5 text-xs font-semibold text-amber-200 transition cursor-pointer"
+            >
+              Centra rotte
+            </button>
+          </div>
+        </div>
+
+        <div class="relative flex-1 w-full h-full">
+          <div id="travelMap" class="map-style-google"></div>
+
+          <div
+            class="absolute bottom-3 left-3 right-3 sm:right-auto sm:max-w-sm z-[500] rounded-2xl border border-white/15 bg-slate-950/92 p-3.5 shadow-2xl backdrop-blur-md pointer-events-auto"
+          >
+            <p class="text-[10px] font-bold uppercase tracking-widest text-amber-300">
+              Tappa Attiva &bull; Base Milano
+            </p>
+            <h3 id="mapOverlayTitle" class="text-sm sm:text-base font-bold text-white mt-0.5">
+              01 Ottobre 2021 &mdash; Milano
+            </h3>
+            <p id="mapOverlayDesc" class="text-xs text-slate-300 mt-1 line-clamp-2">
+              Il punto di partenza della nostra storia e il cuore da cui iniziano tutti i nostri viaggi.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- DETTAGLIO TAPPA, FOTO, KM & REGALO 2027 -->
+      <section
+        id="detailSection"
+        class="order-2 lg:order-none lg:col-span-3 flex flex-col gap-4 lg:max-h-[calc(100dvh-105px)] lg:overflow-y-auto pr-0.5"
+      >
+        <div class="rounded-3xl border border-white/10 bg-slate-900/80 p-4 shadow-xl backdrop-blur-md space-y-3.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <span
+                id="detailDateBadge"
+                class="inline-block rounded-full bg-amber-400/15 border border-amber-400/30 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300"
+              >
+                01/10/2021
+              </span>
+              <h2 id="detailTitle" class="font-serif-display text-xl font-bold text-white mt-1">
+                Milano
+              </h2>
+            </div>
+            <span
+              id="detailModeBadge"
+              class="rounded-xl border border-white/10 bg-white/5 px-2.5 py-1 text-xs font-semibold text-slate-200 shrink-0"
+            >
+              &#127968; Casa Base
+            </span>
+          </div>
+
+          <p id="detailDescription" class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+            Il punto di partenza della nostra storia e di ogni viaggio insieme.
+          </p>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div class="rounded-2xl border border-white/10 bg-slate-950/70 p-2.5">
+              <p class="text-[10px] uppercase tracking-wider text-slate-400">Distanza A/R</p>
+              <p id="detailStepKm" class="text-sm font-bold text-sky-300 mt-0.5">0 km</p>
+            </div>
+            <div class="rounded-2xl border border-white/10 bg-slate-950/70 p-2.5">
+              <p class="text-[10px] uppercase tracking-wider text-slate-400">Totale insieme</p>
+              <p id="dashboardTotalKm" class="text-sm font-bold text-amber-300 mt-0.5">0 km</p>
+            </div>
+          </div>
+
+          <!-- Collegamento diretto Google Maps + Anteprima sicura -->
+          <div class="rounded-2xl border border-white/10 bg-slate-950/80 overflow-hidden">
+            <div class="px-3 py-2 border-b border-white/10 flex items-center justify-between gap-2">
+              <span class="text-[11px] font-semibold text-slate-300">&#128205; Google Maps</span>
+              <a
+                id="openGoogleMapsLink"
+                href="https://www.google.com/maps/search/?api=1&query=Milano%2C+Italia&hl=it"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="rounded-lg bg-sky-500/20 border border-sky-400/40 px-2.5 py-1 text-[11px] font-bold text-sky-200 hover:bg-sky-500/30 transition"
+              >
+                Apri Google Maps &#8599;
+              </a>
+            </div>
+            <div id="mapEmbedContainer" class="relative w-full h-32 bg-slate-900">
+              <iframe
+                id="cityGoogleMapFrame"
+                title="Mappa Google della destinazione"
+                src="https://maps.google.com/maps?q=Milano%2C+Italia&hl=it&gl=IT&t=&z=11&ie=UTF8&iwloc=&output=embed"
+                class="w-full h-32 border-0"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+              ></iframe>
+              <div
+                id="mapEmbedFallback"
+                class="hidden absolute inset-0 flex-col items-center justify-center p-3 text-center bg-slate-900/95"
+              >
+                <p class="text-[11px] text-slate-300">
+                  Apri la destinazione direttamente nell&apos;app o sul sito Google Maps:
+                </p>
+                <a
+                  id="fallbackGoogleMapsBtn"
+                  href="https://www.google.com/maps/search/?api=1&query=Milano%2C+Italia&hl=it"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="mt-2 inline-block rounded-xl bg-sky-500 px-3 py-1.5 text-[11px] font-bold text-slate-950"
+                >
+                  Apri su Google Maps &#8599;
+                </a>
+              </div>
+            </div>
+          </div>
+
+          <!-- Galleria Foto Ricordo -->
+          <div class="pt-1 border-t border-white/10">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-bold text-slate-200">&#128248; Foto ricordo (max 3)</span>
+              <label
+                id="uploadPhotoLabel"
+                for="stepPhotoInput"
+                class="edit-only-control rounded-xl border border-sky-400/35 bg-sky-400/15 hover:bg-sky-400/25 px-2.5 py-1 text-[11px] font-semibold text-sky-200 transition cursor-pointer"
+              >
+                + Aggiungi foto
+              </label>
+              <input
+                id="stepPhotoInput"
+                type="file"
+                accept="image/*"
+                multiple
+                class="hidden"
+              />
+            </div>
+
+            <div id="stepPhotosGrid" class="grid grid-cols-3 gap-2"></div>
+          </div>
+
+          <!-- Nota personale della tappa -->
+          <div class="pt-1 border-t border-white/10">
+            <label for="stepNoteInput" class="block text-xs font-bold text-slate-200 mb-1.5">
+              &#9997;&#65039; Ricordo o aneddoto della tappa
+            </label>
+            <textarea
+              id="stepNoteInput"
+              rows="2"
+              placeholder="Scrivi qui un ricordo speciale di questo viaggio..."
+              class="w-full rounded-2xl border border-white/10 bg-slate-950/85 p-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-400 resize-none"
+            ></textarea>
+            <div class="flex items-center justify-between mt-1.5">
+              <span id="noteSavedStatus" class="text-[11px] text-slate-400">Salvataggio automatico</span>
+              <button
+                id="saveNoteBtn"
+                type="button"
+                class="edit-only-control rounded-xl bg-amber-400/20 border border-amber-400/40 hover:bg-amber-400/30 px-2.5 py-1 text-[11px] font-semibold text-amber-200 transition cursor-pointer"
+              >
+                Salva nota
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIQUADRO SORPRESA 2027 -->
+        <div
+          class="rounded-3xl border border-amber-400/30 bg-gradient-to-br from-slate-900 via-slate-900 to-amber-950/35 p-4 shadow-xl"
+        >
+          <span
+            class="inline-flex items-center gap-1.5 rounded-full border border-rose-400/35 bg-rose-500/15 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-rose-200"
+          >
+            &#127876; Cosa ci aspetta per il 2027
+          </span>
+          <h3 class="font-serif-display text-lg font-bold text-white mt-2">
+            Il nostro 2027 da Milano
+          </h3>
+
+          <div
+            id="giftLockedBox"
+            class="mt-3 rounded-2xl border border-amber-400/25 bg-slate-950/75 p-3.5 space-y-2.5"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-300">Marzo 2027</span>
+              <span
+                class="rounded-full border border-rose-400/35 bg-rose-500/15 px-2.5 py-0.5 text-[11px] font-semibold text-rose-200"
+              >
+                &#128274; Bloccato fino al 25/12
+              </span>
+            </div>
+            <p class="text-sm font-extrabold text-white">Marzo 2027: ???</p>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              La destinazione di marzo &egrave; ancora segreta: si sbloccher&agrave; il <strong>25/12</strong>!
+            </p>
+
+            <button
+              id="christmasAutoRevealBtn"
+              type="button"
+              class="hidden w-full rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 py-2 px-3 text-xs font-extrabold text-slate-950 shadow-lg hover:brightness-110 transition cursor-pointer"
+            >
+              &#127873; &Egrave; Natale! Svela il regalo del 2027
+            </button>
+
+            <div class="flex items-center gap-2 pt-1">
+              <input
+                id="giftSecretCodeInput"
+                type="text"
+                autocomplete="off"
+                placeholder="Inserisci il codice segreto..."
+                class="flex-1 min-w-0 rounded-xl border border-white/15 bg-slate-900 px-3 py-2 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-amber-400"
+              />
+              <button
+                id="unlockGiftCodeBtn"
+                type="button"
+                class="rounded-xl border border-amber-400/45 bg-amber-400/20 hover:bg-amber-400/30 px-3 py-2 text-xs font-bold text-amber-200 transition cursor-pointer shrink-0"
+              >
+                Sblocca
+              </button>
+            </div>
+          </div>
+
+          <div
+            id="giftRevealedBox"
+            class="hidden mt-3 rounded-2xl border border-amber-400/45 bg-gradient-to-br from-amber-500/15 via-rose-500/10 to-slate-950/90 p-3.5 space-y-2.5"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-amber-300">12&ndash;13 Marzo 2027</span>
+              <span
+                class="rounded-full bg-emerald-500/20 border border-emerald-400/40 px-2.5 py-0.5 text-[11px] font-bold text-emerald-200"
+              >
+                &#10024; Regalo svelato!
+              </span>
+            </div>
+            <h4 class="font-serif-display text-lg font-bold text-white">
+              &#127984; Disneyland Paris!
+            </h4>
+            <p class="text-xs text-slate-200 leading-relaxed">
+              Volo da Milano verso Parigi per vivere due giorni magici insieme a <strong>Disneyland Paris</strong>!
+            </p>
+            <div class="flex flex-col gap-1.5 pt-1">
+              <button
+                id="focusGiftStepBtn"
+                type="button"
+                class="w-full rounded-xl bg-amber-400 hover:bg-amber-300 py-2 px-3 text-xs font-extrabold text-slate-950 transition cursor-pointer"
+              >
+                &#10024; Mostra sulla mappa
+              </button>
+              <button
+                id="relockGiftBtn"
+                type="button"
+                class="edit-only-control w-full rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 py-1.5 px-3 text-[11px] font-medium text-slate-300 transition cursor-pointer"
+              >
+                &#128274; Nascondi di nuovo il regalo
+              </button>
+            </div>
+          </div>
+
+          <!-- Controlli Timer 24h & Backup JSON / HTML -->
+          <div id="backupControlsBox" class="edit-only-control mt-3.5 pt-3 border-t border-white/10">
+            <div class="mb-3 rounded-2xl border border-amber-400/25 bg-amber-400/5 p-2.5">
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="text-[11px] font-semibold text-amber-200">&#9201;&#65039; Calendario foto (ogni 24h)</span>
+                <span id="photoTimerStatusBadge" class="text-[10px] font-semibold text-amber-300">11/12 &rarr; +24h</span>
+              </div>
+              <p id="photoTimerStatusDesc" class="text-[10px] text-slate-300 leading-snug mb-2">
+                11/12 Milano, 12/12 Bormio, poi ogni 24h fino a Lisbona alla vigilia.
+              </p>
+              <div class="grid grid-cols-2 gap-1.5">
+                <button
+                  id="startPhotoCountdownBtn"
+                  type="button"
+                  class="rounded-xl bg-amber-400/20 border border-amber-400/45 hover:bg-amber-400/30 py-1.5 px-2 text-[11px] font-bold text-amber-200 transition cursor-pointer"
+                >
+                  &#9654; Avvia da ora
+                </button>
+                <button
+                  id="resetPhotoCountdownBtn"
+                  type="button"
+                  class="rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 py-1.5 px-2 text-[11px] font-medium text-slate-200 transition cursor-pointer"
+                >
+                  &#8634; Ripristina 11/12
+                </button>
+              </div>
+            </div>
+
+            <div class="flex items-center justify-between gap-2 mb-1.5">
+              <span class="text-[11px] font-semibold text-slate-200">&#128190; Backup note &amp; foto</span>
+              <span id="storageModeBadge" class="text-[10px] text-emerald-300">Locale &#10003;</span>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button
+                id="exportBackupBtn"
+                type="button"
+                class="rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 py-1.5 px-2 text-[11px] font-medium text-slate-200 transition cursor-pointer"
+              >
+                &#11015; Esporta JSON
+              </button>
+              <button
+                id="exportHtmlWithPhotosBtn"
+                type="button"
+                class="rounded-xl border border-sky-400/35 bg-sky-400/15 hover:bg-sky-400/25 py-1.5 px-2 text-[11px] font-semibold text-sky-200 transition cursor-pointer"
+              >
+                &#128229; HTML + foto
+              </button>
+              <button
+                id="generateShareUrlBtn"
+                type="button"
+                class="col-span-2 rounded-xl border border-amber-400/45 bg-amber-400/15 hover:bg-amber-400/25 py-1.5 px-2 text-[11px] font-bold text-amber-200 transition cursor-pointer"
+              >
+                &#128279; Crea e copia link URL
+              </button>
+              <label
+                for="importBackupInput"
+                class="col-span-2 rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 py-1.5 px-2 text-[11px] font-medium text-slate-200 transition cursor-pointer text-center"
+              >
+                &#11014; Importa backup JSON
+              </label>
+              <input id="importBackupInput" type="file" accept="application/json" class="hidden" />
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      (function () {
+        'use strict';
+
+        const STORAGE_KEY = 'viaggi_milano_state_v4';
+        const SECRET_GIFT_CODES = ['DISNEYLAND PARIS', 'DISNEYLANDPARIS'];
+        const PHOTO_UNLOCK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+        const DEFAULT_PHOTO_START_MS = new Date(2026, 11, 11, 0, 0, 0, 0).getTime();
+        const MILANO_COORDS = [45.4642, 9.19];
+
+        const BASE_STEPS = [
+          {
+            id: 'step-01',
+            date: '01/10/2021',
+            year: 2021,
+            destination: 'Milano',
+            mapQuery: 'Milano, Italia',
+            coords: [45.4642, 9.19],
+            pinOffset: [0, 0],
+            mode: 'origin',
+            kmRoundTrip: 0,
+            description: 'Il punto di partenza della nostra storia e il cuore da cui iniziano tutti i nostri viaggi.',
+          },
+          {
+            id: 'step-02',
+            date: 'Febbraio 2022',
+            year: 2022,
+            destination: 'Bormio',
+            mapQuery: 'Bormio, SO, Italia',
+            coords: [46.4692, 10.372],
+            pinOffset: [0, 0],
+            mode: 'car',
+            kmRoundTrip: 400,
+            description: 'Primo viaggio insieme sulla neve della Valtellina, partendo in auto da Milano.',
+          },
+          {
+            id: 'step-03',
+            date: 'Agosto 2022',
+            year: 2022,
+            destination: 'Valledoria',
+            mapQuery: 'Valledoria, SS, Sardegna',
+            coords: [40.9286, 8.8247],
+            pinOffset: [-0.14, -0.18],
+            mode: 'flight',
+            kmRoundTrip: 1120,
+            description: 'La nostra prima estate in Sardegna tra mare cristallino e tramonti sul Golfo dell’Asinara.',
+          },
+          {
+            id: 'step-04',
+            date: 'Gennaio 2023',
+            year: 2023,
+            destination: 'Parigi',
+            mapQuery: 'Parigi, Francia',
+            coords: [48.8566, 2.3522],
+            pinOffset: [0, 0],
+            mode: 'flight',
+            kmRoundTrip: 1280,
+            description: 'Fuga invernale nella Ville Lumière: luci, passeggiate lungo la Senna e atmosfera romantica.',
+          },
+          {
+            id: 'step-05',
+            date: 'Agosto 2023',
+            year: 2023,
+            destination: 'Palma di Maiorca',
+            mapQuery: 'Palma di Maiorca, Spagna',
+            coords: [39.5696, 2.6502],
+            pinOffset: [0, 0],
+            mode: 'flight',
+            kmRoundTrip: 1720,
+            description: 'Calette turchesi, serate estive e libertà alle Baleari.',
+          },
+          {
+            id: 'step-06',
+            date: 'Agosto 2023',
+            year: 2023,
+            destination: 'Valledoria',
+            mapQuery: 'Valledoria, Sardegna',
+            coords: [40.9286, 8.8247],
+            pinOffset: [0.14, -0.12],
+            mode: 'flight',
+            kmRoundTrip: 1120,
+            description: 'Ritorno estivo a Valledoria nel 2023, un posto ormai nel cuore.',
+          },
+          {
+            id: 'step-07',
+            date: 'Agosto 2024',
+            year: 2024,
+            destination: 'Valledoria',
+            mapQuery: 'Valledoria, Sardegna',
+            coords: [40.9286, 8.8247],
+            pinOffset: [-0.12, 0.18],
+            mode: 'flight',
+            kmRoundTrip: 1120,
+            description: 'Appuntamento fisso d’agosto in Sardegna tra relax e mare.',
+          },
+          {
+            id: 'step-08',
+            date: 'Settembre 2024',
+            year: 2024,
+            destination: 'Roma',
+            mapQuery: 'Roma, Italia',
+            coords: [41.9028, 12.4964],
+            pinOffset: [0, 0],
+            mode: 'flight',
+            kmRoundTrip: 960,
+            description: 'Weekend nella Città Eterna tra vicoli storici, tramonti e buon cibo.',
+          },
+          {
+            id: 'step-09',
+            date: 'Aprile 2025',
+            year: 2025,
+            destination: 'Barcellona',
+            mapQuery: 'Barcellona, Spagna',
+            coords: [41.3874, 2.1686],
+            pinOffset: [0, 0],
+            mode: 'flight',
+            kmRoundTrip: 1360,
+            description: 'Primavera tra architettura modernista, tapas e passeggiate sul mare.',
+          },
+          {
+            id: 'step-10',
+            date: 'Agosto 2025',
+            year: 2025,
+            destination: 'Villasimius',
+            mapQuery: 'Villasimius, SU, Sardegna',
+            coords: [39.1369, 9.5206],
+            pinOffset: [0, 0],
+            mode: 'flight',
+            kmRoundTrip: 1220,
+            description: 'Acque trasparenti e spiagge bianche nel sud-est della Sardegna.',
+          },
+          {
+            id: 'step-11',
+            date: 'Agosto 2025',
+            year: 2025,
+            destination: 'Valledoria',
+            mapQuery: 'Valledoria, Sardegna',
+            coords: [40.9286, 8.8247],
+            pinOffset: [0.15, 0.14],
+            mode: 'flight',
+            kmRoundTrip: 1120,
+            description: 'Ancora estate in Sardegna per chiudere l’agosto 2025 insieme.',
+          },
+          {
+            id: 'step-12',
+            date: 'Agosto 2026',
+            year: 2026,
+            destination: 'Santorini',
+            mapQuery: 'Santorini, Grecia',
+            coords: [36.3932, 25.4615],
+            pinOffset: [0, 0],
+            mode: 'flight',
+            kmRoundTrip: 3560,
+            description: 'Cupole bianche, mare blu profondo e tramonti indimenticabili sull’Egeo.',
+          },
+          {
+            id: 'step-13',
+            date: 'Agosto 2026',
+            year: 2026,
+            destination: 'Valledoria',
+            mapQuery: 'Valledoria, Sardegna',
+            coords: [40.9286, 8.8247],
+            pinOffset: [0, 0.22],
+            mode: 'flight',
+            kmRoundTrip: 1120,
+            description: 'Rientro estivo a Valledoria nell’agosto 2026 tra mare e relax.',
+          },
+          {
+            id: 'step-14',
+            date: 'Ottobre 2026',
+            year: 2026,
+            destination: 'Lisbona',
+            mapQuery: 'Lisbona, Portogallo',
+            coords: [38.7223, -9.1393],
+            pinOffset: [0, 0],
+            mode: 'flight',
+            kmRoundTrip: 3940,
+            description: 'Tram storici, miradouros sull’Atlantico e luce dorata d’autunno.',
+          },
+        ];
+
+        const GIFT_STEP_2027 = {
+          id: 'step-gift-2027',
+          date: 'Marzo 2027',
+          year: 2027,
+          destination: 'Disneyland Paris',
+          mapQuery: 'Disneyland Paris, Chessy, Francia',
+          coords: [48.8674, 2.7836],
+          pinOffset: [0.16, 0.14],
+          mode: 'flight',
+          kmRoundTrip: 1320,
+          description: 'Il regalo speciale di marzo 2027: magia, parate e due giorni a Disneyland Paris!',
+          isGift: true,
+        };
+
+        function escapeHtml(str) {
+          return String(str ?? '')
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        }
+
+        function sanitizeNotesMap(rawNotes) {
+          const clean = {};
+          if (!rawNotes || typeof rawNotes !== 'object') return clean;
+          Object.keys(rawNotes).forEach((stepId) => {
+            if (typeof rawNotes[stepId] === 'string') {
+              clean[stepId] = rawNotes[stepId].slice(0, 2000);
+            }
+          });
+          return clean;
+        }
+
+        const state = {
+          selectedStepId: 'step-01',
+          yearFilter: 'ALL',
+          modeFilter: 'ALL',
+          mapStyle: 'google',
+          zoomScope: 'europe',
+          giftRevealed: false,
+          photoScheduleStart: DEFAULT_PHOTO_START_MS,
+          presentationMode: true,
+          notes: {},
+          photos: {},
+        };
+
+        let map = null;
+        let tileLayer = null;
+        let routeLayerGroup = null;
+        let toastTimeout = null;
+
+        function showToast(msg) {
+          const toast = document.getElementById('toastBox');
+          if (!toast) return;
+          toast.textContent = msg;
+          toast.classList.remove('opacity-0', 'translate-y-4', 'pointer-events-none');
+          toast.classList.add('opacity-100', 'translate-y-0');
+          clearTimeout(toastTimeout);
+          toastTimeout = setTimeout(() => {
+            toast.classList.remove('opacity-100', 'translate-y-0');
+            toast.classList.add('opacity-0', 'translate-y-4', 'pointer-events-none');
+          }, 3000);
+        }
+
+        function sanitizePhotosMap(rawPhotos) {
+          const clean = {};
+          if (!rawPhotos || typeof rawPhotos !== 'object') return clean;
+          Object.keys(rawPhotos).forEach((stepId) => {
+            const arr = Array.isArray(rawPhotos[stepId]) ? rawPhotos[stepId] : [];
+            const valid = arr
+              .filter((item) => typeof item === 'string' && /^data:image\/(jpeg|jpg|png|webp|gif);base64,/i.test(item))
+              .slice(0, 3);
+            if (valid.length > 0) {
+              clean[stepId] = valid;
+            }
+          });
+          return clean;
+        }
+
+        function applyLoadedData(parsed, updateLocal = false) {
+          if (!parsed || typeof parsed !== 'object') return;
+          if (typeof parsed.giftRevealed === 'boolean') {
+            state.giftRevealed = parsed.giftRevealed;
+          }
+          if (parsed.photoScheduleStart) {
+            state.photoScheduleStart = Number(parsed.photoScheduleStart) || DEFAULT_PHOTO_START_MS;
+          }
+          if (parsed.notes && typeof parsed.notes === 'object') {
+            state.notes = sanitizeNotesMap(parsed.notes);
+          }
+          if (parsed.photos && typeof parsed.photos === 'object') {
+            state.photos = sanitizePhotosMap(parsed.photos);
+          }
+          if (updateLocal) {
+            try {
+              localStorage.setItem(
+                STORAGE_KEY,
+                JSON.stringify({
+                  giftRevealed: Boolean(state.giftRevealed),
+                  photoScheduleStart: Number(state.photoScheduleStart) || DEFAULT_PHOTO_START_MS,
+                  notes: state.notes || {},
+                  photos: sanitizePhotosMap(state.photos),
+                })
+              );
+            } catch (e) {}
+          }
+        }
+
+        function loadState() {
+          try {
+            if (window.location.hash && window.location.hash.startsWith('#viaggi=')) {
+              const encoded = window.location.hash.slice('#viaggi='.length);
+              if (encoded) {
+                const jsonStr = decodeURIComponent(escape(atob(encoded)));
+                const parsedHash = JSON.parse(jsonStr);
+                if (parsedHash && typeof parsedHash === 'object') {
+                  applyLoadedData(parsedHash, true);
+                  return;
+                }
+              }
+            }
+          } catch (hashErr) {}
+
+          try {
+            if (window.__PRELOADED_VIAGGI_STATE__ && typeof window.__PRELOADED_VIAGGI_STATE__ === 'object') {
+              applyLoadedData(window.__PRELOADED_VIAGGI_STATE__, true);
+              return;
+            }
+          } catch (e) {}
+
+          try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              applyLoadedData(parsed, false);
+            }
+          } catch (err) {}
+        }
+
+        function saveState() {
+          const payload = {
+            giftRevealed: Boolean(state.giftRevealed),
+            photoScheduleStart: Number(state.photoScheduleStart) || DEFAULT_PHOTO_START_MS,
+            notes: sanitizeNotesMap(state.notes || {}),
+            photos: sanitizePhotosMap(state.photos),
+          };
+
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+            const badge = document.getElementById('storageModeBadge');
+            if (badge) badge.textContent = 'Salvato \u2713';
+          } catch (err) {
+            const badge = document.getElementById('storageModeBadge');
+            if (badge) badge.textContent = 'Solo sessione';
+          }
+        }
+
+        function getActiveSteps() {
+          return state.giftRevealed ? [...BASE_STEPS, GIFT_STEP_2027] : [...BASE_STEPS];
+        }
+
+        function getStepIndex(stepId) {
+          return getActiveSteps().findIndex((s) => s.id === stepId);
+        }
+
+        function isStepPhotoUnlocked(stepId) {
+          if (!state.photoScheduleStart) return true;
+          const idx = getStepIndex(stepId);
+          if (idx < 0) return true;
+          const unlockAt = Number(state.photoScheduleStart) + idx * PHOTO_UNLOCK_INTERVAL_MS;
+          return Date.now() >= unlockAt;
+        }
+
+        function getStepPhotoUnlockRemainingText(stepId) {
+          if (!state.photoScheduleStart) return '';
+          const idx = getStepIndex(stepId);
+          if (idx < 0) return '';
+          const unlockAt = Number(state.photoScheduleStart) + idx * PHOTO_UNLOCK_INTERVAL_MS;
+          const diff = unlockAt - Date.now();
+          if (diff <= 0) return '';
+          const totalHours = Math.ceil(diff / (1000 * 60 * 60));
+          const days = Math.floor(totalHours / 24);
+          const hours = totalHours % 24;
+          if (days > 0) return `Sblocco tra ${days}g ${hours}h`;
+          return `Sblocco tra ${totalHours}h`;
+        }
+
+        function getStepById(id) {
+          const steps = getActiveSteps();
+          return steps.find((s) => s.id === id) || steps[0];
+        }
+
+        function getFilteredSteps() {
+          return getActiveSteps().filter((step) => {
+            const matchesYear = state.yearFilter === 'ALL' || String(step.year) === state.yearFilter;
+            const matchesMode =
+              state.modeFilter === 'ALL' ||
+              step.mode === state.modeFilter ||
+              (state.modeFilter === 'flight' && step.mode === 'origin');
+            return matchesYear && matchesMode;
+          });
+        }
+
+        function calculateTotalKm() {
+          return getActiveSteps().reduce((sum, step) => sum + (Number(step.kmRoundTrip) || 0), 0);
+        }
+
+        function getMarkerCoords(step) {
+          const lat = step.coords[0] + (step.pinOffset ? step.pinOffset[0] : 0);
+          const lng = step.coords[1] + (step.pinOffset ? step.pinOffset[1] : 0);
+          return [lat, lng];
+        }
+
+        function getModeLabel(mode) {
+          if (mode === 'origin') return '\ud83c\udfe0 Casa Base';
+          if (mode === 'car') return '\ud83d\ude97 In Auto';
+          return '\u2708\ufe0f In Aereo';
+        }
+
+        function initMap() {
+          if (typeof L === 'undefined') return;
+          map = L.map('travelMap', {
+            center: [43.5, 10.5],
+            zoom: 5,
+            minZoom: 2,
+            maxZoom: 18,
+            zoomControl: true,
+          });
+
+          routeLayerGroup = L.layerGroup().addTo(map);
+          applyMapStyle(state.mapStyle);
+
+          const invalidateMapSoon = () => {
+            if (!map) return;
+            setTimeout(() => {
+              try { map.invalidateSize({ pan: false }); } catch (e) {}
+            }, 120);
+            setTimeout(() => {
+              try { map.invalidateSize({ pan: false }); } catch (e) {}
+            }, 450);
+          };
+
+          window.addEventListener('resize', invalidateMapSoon, { passive: true });
+          window.addEventListener('orientationchange', invalidateMapSoon, { passive: true });
+          invalidateMapSoon();
+        }
+
+        function applyMapStyle(styleName) {
+          state.mapStyle = styleName;
+          const mapEl = document.getElementById('travelMap');
+          if (mapEl) {
+            mapEl.classList.remove('map-style-google', 'map-style-illustrated', 'map-style-dark');
+            mapEl.classList.add(`map-style-${styleName}`);
+          }
+
+          if (map && tileLayer) {
+            map.removeLayer(tileLayer);
+            tileLayer = null;
+          }
+
+          const osmUrl = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+          const attribution = '&copy; OpenStreetMap contributors';
+
+          if (map) {
+            tileLayer = L.tileLayer(osmUrl, {
+              attribution,
+              maxZoom: 19,
+            });
+            tileLayer.on('tileerror', () => {
+              if (tileLayer && tileLayer._url !== 'https://a.tile.openstreetmap.de/{z}/{x}/{y}.png') {
+                tileLayer.setUrl('https://a.tile.openstreetmap.de/{z}/{x}/{y}.png');
+              }
+            });
+            tileLayer.addTo(map);
+          }
+
+          const gBtn = document.getElementById('styleGoogleBtn');
+          const iBtn = document.getElementById('styleIllustratedBtn');
+          const dBtn = document.getElementById('styleDarkBtn');
+
+          if (gBtn) {
+            gBtn.className =
+              styleName === 'google'
+                ? 'rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-sky-500 text-slate-950 shadow'
+                : 'rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-white/5 text-slate-300 hover:bg-white/15';
+          }
+          if (iBtn) {
+            iBtn.className =
+              styleName === 'illustrated'
+                ? 'rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-amber-400 text-slate-950 shadow'
+                : 'rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-white/5 text-slate-300 hover:bg-white/15';
+          }
+          if (dBtn) {
+            dBtn.className =
+              styleName === 'dark'
+                ? 'rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-indigo-400 text-slate-950 shadow'
+                : 'rounded-xl px-2.5 py-1.5 text-xs font-semibold transition cursor-pointer bg-white/5 text-slate-300 hover:bg-white/15';
+          }
+        }
+
+        function renderMapRoutes() {
+          if (!map || !routeLayerGroup) return;
+          routeLayerGroup.clearLayers();
+
+          const steps = getActiveSteps();
+
+          steps.forEach((step) => {
+            const isSelected = step.id === state.selectedStepId;
+            const targetCoords = getMarkerCoords(step);
+
+            if (step.mode !== 'origin') {
+              const isFlight = step.mode === 'flight';
+              const line = L.polyline([MILANO_COORDS, targetCoords], {
+                color: step.isGift ? '#f43f5e' : isSelected ? '#f59e0b' : isFlight ? '#0284c7' : '#059669',
+                weight: isSelected ? 4 : 2.5,
+                opacity: isSelected ? 0.95 : 0.72,
+                dashArray: isFlight ? '7, 7' : undefined,
+              });
+              line.on('click', () => selectStep(step.id, false));
+              line.addTo(routeLayerGroup);
+            }
+
+            const pulseHtml = isSelected
+              ? '<span class="pin-pulse absolute inset-0 rounded-full bg-amber-400/70"></span>'
+              : '';
+            const badgeBg =
+              step.mode === 'origin'
+                ? 'bg-rose-500 border-white text-white'
+                : step.isGift
+                ? 'bg-amber-400 border-rose-500 text-slate-950 scale-110'
+                : isSelected
+                ? 'bg-amber-400 border-slate-950 text-slate-950 scale-110'
+                : 'bg-slate-900 border-sky-400 text-sky-200';
+
+            const iconSymbol = step.mode === 'origin' ? '\ud83c\udfe0' : step.mode === 'car' ? '\ud83d\ude97' : '\u2708';
+
+            const customIcon = L.divIcon({
+              className: 'custom-map-pin',
+              iconSize: [30, 30],
+              iconAnchor: [15, 15],
+              html: `<div class="relative w-7 h-7 flex items-center justify-center">
+                ${pulseHtml}
+                <div class="w-7 h-7 rounded-full border-2 shadow-lg flex items-center justify-center text-xs transition-transform ${badgeBg}">${iconSymbol}</div>
+              </div>`,
+            });
+
+            const marker = L.marker(targetCoords, { icon: customIcon }).addTo(routeLayerGroup);
+            const kmInfo = step.kmRoundTrip > 0 ? `<br/>\ud83e\udded ~${Number(step.kmRoundTrip).toLocaleString('it-IT')} km A/R` : '';
+            marker.bindPopup(
+              `<div class="text-xs leading-relaxed">
+                <div class="font-bold text-amber-300">${escapeHtml(step.date)}</div>
+                <div class="text-sm font-extrabold text-white">${escapeHtml(step.destination)}</div>
+                <div class="text-slate-300 mt-0.5">${escapeHtml(getModeLabel(step.mode))}${kmInfo}</div>
+                <p class="text-slate-200 mt-1">${escapeHtml(step.description)}</p>
+              </div>`
+            );
+            marker.on('click', () => selectStep(step.id, false));
+          });
+        }
+
+        function focusMapView() {
+          if (!map) return;
+          if (state.zoomScope === 'world') {
+            map.setView([25, 12], 2, { animate: true });
+          } else {
+            const coords = getActiveSteps().map((s) => getMarkerCoords(s));
+            if (coords.length > 0) {
+              map.fitBounds(L.latLngBounds(coords), { padding: [36, 36], maxZoom: 6 });
+            } else {
+              map.setView([43.5, 10.5], 5);
+            }
+          }
+        }
+
+        function renderTimeline() {
+          const container = document.getElementById('timelineList');
+          if (!container) return;
+          const filtered = getFilteredSteps();
+
+          if (filtered.length === 0) {
+            container.innerHTML = `<div class="rounded-2xl border border-white/10 bg-slate-950/60 p-4 text-center text-xs text-slate-400">
+              Nessun viaggio trovato con i filtri selezionati.
+            </div>`;
+            return;
+          }
+
+          container.innerHTML = filtered
+            .map((step) => {
+              const isSelected = step.id === state.selectedStepId;
+              const photoCount = (state.photos[step.id] || []).length;
+              const hasNote = Boolean((state.notes[step.id] || '').trim());
+              const cardClass = isSelected
+                ? 'border-amber-400/70 bg-amber-400/15 shadow-lg shadow-amber-500/10'
+                : step.isGift
+                ? 'border-rose-400/45 bg-rose-500/10 hover:bg-rose-500/15'
+                : 'border-white/10 bg-slate-950/60 hover:bg-white/10';
+
+              return `<button
+                type="button"
+                data-step-id="${escapeHtml(step.id)}"
+                class="timeline-item w-full text-left rounded-2xl border p-3 transition cursor-pointer ${cardClass}"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-bold ${isSelected ? 'text-amber-300' : 'text-slate-400'}">${escapeHtml(step.date)}</span>
+                  <span class="text-xs">${escapeHtml(getModeLabel(step.mode))}</span>
+                </div>
+                <div class="text-sm font-bold text-white mt-0.5 flex items-center justify-between gap-2">
+                  <span class="truncate">${escapeHtml(step.destination)}</span>
+                  ${step.kmRoundTrip > 0 ? `<span class="text-[11px] font-semibold text-sky-300 shrink-0">${Number(step.kmRoundTrip).toLocaleString('it-IT')} km</span>` : ''}
+                </div>
+                <div class="flex items-center gap-2 mt-1.5 text-[11px] text-slate-400">
+                  <span>\ud83d\udcf8 ${photoCount}/3</span>
+                  ${hasNote ? '<span class="text-amber-300">\u270d\ufe0f Nota</span>' : ''}
+                </div>
+              </button>`;
+            })
+            .join('');
+
+          container.querySelectorAll('.timeline-item').forEach((btn) => {
+            btn.addEventListener('click', () => {
+              const id = btn.getAttribute('data-step-id');
+              if (id) selectStep(id, true);
+            });
+          });
+        }
+
+        function openLightbox(src, caption) {
+          const modal = document.getElementById('photoLightboxModal');
+          const img = document.getElementById('lightboxImage');
+          const cap = document.getElementById('lightboxCaption');
+          if (!modal || !img) return;
+          img.src = src;
+          if (cap) cap.textContent = caption || 'Ricordo di viaggio';
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+        }
+
+        function closeLightbox() {
+          const modal = document.getElementById('photoLightboxModal');
+          if (!modal) return;
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+        }
+
+        function renderDetailPanel() {
+          const step = getStepById(state.selectedStepId);
+          const totalKm = calculateTotalKm();
+          const tripCount = getActiveSteps().filter((s) => s.mode !== 'origin').length;
+
+          document.getElementById('detailDateBadge').textContent = step.date;
+          document.getElementById('detailTitle').textContent = step.destination;
+          document.getElementById('detailModeBadge').textContent = getModeLabel(step.mode);
+          document.getElementById('detailDescription').textContent = step.description;
+          document.getElementById('detailStepKm').textContent = `${Number(step.kmRoundTrip).toLocaleString('it-IT')} km`;
+          document.getElementById('dashboardTotalKm').textContent = `${totalKm.toLocaleString('it-IT')} km`;
+          document.getElementById('headerTotalKm').textContent = `${totalKm.toLocaleString('it-IT')} km`;
+          document.getElementById('headerTripCount').textContent = String(tripCount);
+
+          document.getElementById('mapOverlayTitle').textContent = `${step.date} \u2014 ${step.destination}`;
+          document.getElementById('mapOverlayDesc').textContent = step.description;
+
+          const encodedQuery = encodeURIComponent(step.mapQuery);
+          const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodedQuery}&hl=it`;
+          const iframe = document.getElementById('cityGoogleMapFrame');
+          const fallbackBox = document.getElementById('mapEmbedFallback');
+          const gmapsLink = document.getElementById('openGoogleMapsLink');
+          const fallbackBtn = document.getElementById('fallbackGoogleMapsBtn');
+
+          if (gmapsLink) gmapsLink.href = gmapsUrl;
+          if (fallbackBtn) fallbackBtn.href = gmapsUrl;
+
+          const isLocalFile = window.location.protocol === 'file:';
+          if (iframe && fallbackBox) {
+            if (isLocalFile) {
+              iframe.classList.add('hidden');
+              fallbackBox.classList.remove('hidden');
+              fallbackBox.classList.add('flex');
+            } else {
+              fallbackBox.classList.add('hidden');
+              fallbackBox.classList.remove('flex');
+              iframe.classList.remove('hidden');
+              iframe.src = `https://maps.google.com/maps?q=${encodedQuery}&hl=it&gl=IT&t=&z=11&ie=UTF8&iwloc=&output=embed`;
+            }
+          }
+
+          const unlocked = !state.presentationMode || isStepPhotoUnlocked(step.id);
+          const grid = document.getElementById('stepPhotosGrid');
+          const uploadLabel = document.getElementById('uploadPhotoLabel');
+          const photos = state.photos[step.id] || [];
+
+          if (!unlocked) {
+            if (uploadLabel) uploadLabel.classList.add('hidden');
+            if (grid) {
+              grid.innerHTML = `<div class="col-span-3 rounded-2xl border border-amber-400/25 bg-amber-500/10 p-3 text-center">
+                <p class="text-xs font-bold text-amber-200">\ud83d\udd12 Foto in attesa di sblocco</p>
+                <p class="text-[11px] text-slate-300 mt-0.5">${escapeHtml(getStepPhotoUnlockRemainingText(step.id) || 'Sblocco ogni 24 ore')}</p>
+              </div>`;
+            }
+          } else {
+            if (uploadLabel) {
+              uploadLabel.classList.toggle('hidden', photos.length >= 3);
+            }
+            if (grid) {
+              const slots = [];
+              for (let i = 0; i < 3; i++) {
+                const src = photos[i];
+                if (src) {
+                  slots.push(`<div class="relative aspect-square rounded-xl overflow-hidden border border-white/15 bg-slate-950">
+                    <img src="${src}" alt="${escapeHtml(step.destination)} foto ${i + 1}" class="photo-slot-img cursor-pointer photo-zoom-btn" loading="eager" decoding="async" data-index="${i}" />
+                    <button
+                      type="button"
+                      data-del-index="${i}"
+                      title="Elimina foto"
+                      class="edit-only-control absolute top-1 right-1 h-5 w-5 rounded-full bg-slate-950/85 text-[10px] font-bold text-rose-300 hover:bg-rose-500 hover:text-white flex items-center justify-center transition cursor-pointer"
+                    >&#10005;</button>
+                  </div>`);
+                } else {
+                  slots.push(`<div class="aspect-square rounded-xl border border-dashed border-white/15 bg-slate-950/50 flex items-center justify-center text-[10px] text-slate-500">
+                    Foto ${i + 1}
+                  </div>`);
+                }
+              }
+              grid.innerHTML = slots.join('');
+
+              grid.querySelectorAll('.photo-zoom-btn').forEach((imgEl) => {
+                imgEl.addEventListener('click', () => {
+                  const idx = Number(imgEl.getAttribute('data-index'));
+                  if (photos[idx]) openLightbox(photos[idx], `${step.destination} (${step.date}) \u2014 Foto ${idx + 1}`);
+                });
+              });
+
+              grid.querySelectorAll('[data-del-index]').forEach((btn) => {
+                btn.addEventListener('click', (e) => {
+                  e.stopPropagation();
+                  const idx = Number(btn.getAttribute('data-del-index'));
+                  const next = (state.photos[step.id] || []).filter((_, i) => i !== idx);
+                  if (next.length > 0) {
+                    state.photos[step.id] = next;
+                  } else {
+                    delete state.photos[step.id];
+                  }
+                  saveState();
+                  renderDetailPanel();
+                  showToast('Foto rimossa.');
+                });
+              });
+            }
+          }
+
+          const noteInput = document.getElementById('stepNoteInput');
+          if (noteInput) {
+            noteInput.value = state.notes[step.id] || '';
+          }
+
+          const lockedBox = document.getElementById('giftLockedBox');
+          const revealedBox = document.getElementById('giftRevealedBox');
+          const christmasBtn = document.getElementById('christmasAutoRevealBtn');
+          const isChristmasOrAfter = new Date() >= new Date(2026, 11, 25, 0, 0, 0, 0);
+
+          if (state.giftRevealed) {
+            lockedBox?.classList.add('hidden');
+            revealedBox?.classList.remove('hidden');
+          } else {
+            lockedBox?.classList.remove('hidden');
+            revealedBox?.classList.add('hidden');
+            if (christmasBtn) {
+              christmasBtn.classList.toggle('hidden', !isChristmasOrAfter);
+            }
+          }
+
+          const badge = document.getElementById('photoTimerStatusBadge');
+          const desc = document.getElementById('photoTimerStatusDesc');
+          const startDate = new Date(Number(state.photoScheduleStart) || DEFAULT_PHOTO_START_MS);
+          const fmtStart = startDate.toLocaleString('it-IT', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          if (badge) {
+            badge.textContent = Date.now() >= startDate.getTime() ? 'Attivo (24h)' : '11/12 \u2192 +24h';
+          }
+          if (desc) {
+            desc.textContent = `1ª tappa dall’${fmtStart}, poi ogni 24h fino a Lisbona alla vigilia.`;
+          }
+        }
+
+        function refreshUI(panToCurrent = false) {
+          renderTimeline();
+          renderMapRoutes();
+          renderDetailPanel();
+          if (panToCurrent && map) {
+            const step = getStepById(state.selectedStepId);
+            map.panTo(getMarkerCoords(step), { animate: true });
+          }
+        }
+
+        function selectStep(stepId, panToStep = true) {
+          state.selectedStepId = stepId;
+          refreshUI(panToStep);
+        }
+
+        function stepByDelta(delta) {
+          const filtered = getFilteredSteps();
+          if (filtered.length === 0) return;
+          const idx = filtered.findIndex((s) => s.id === state.selectedStepId);
+          const nextIdx = idx === -1 ? 0 : (idx + delta + filtered.length) % filtered.length;
+          selectStep(filtered[nextIdx].id, true);
+        }
+
+        function handlePhotoUpload(event) {
+          const files = Array.from(event.target.files || []);
+          event.target.value = '';
+          if (files.length === 0) return;
+
+          const step = getStepById(state.selectedStepId);
+          if (state.presentationMode && !isStepPhotoUnlocked(step.id)) {
+            showToast('Le foto di questa tappa sono ancora bloccate.');
+            return;
+          }
+
+          const current = state.photos[step.id] || [];
+          const freeSlots = 3 - current.length;
+          if (freeSlots <= 0) {
+            showToast('Hai già raggiunto il limite di 3 foto per questa tappa.');
+            return;
+          }
+
+          const selectedFiles = files.slice(0, freeSlots);
+          let processed = 0;
+
+          selectedFiles.forEach((file) => {
+            if (!file.type.startsWith('image/')) return;
+            const reader = new FileReader();
+            reader.onload = () => {
+              const img = new Image();
+              img.onload = () => {
+                const maxDim = 800;
+                let w = img.width;
+                let h = img.height;
+                if (w > maxDim || h > maxDim) {
+                  if (w > h) {
+                    h = Math.round((h * maxDim) / w);
+                    w = maxDim;
+                  } else {
+                    w = Math.round((w * maxDim) / h);
+                    h = maxDim;
+                  }
+                }
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                const compressed = canvas.toDataURL('image/jpeg', 0.78);
+
+                state.photos[step.id] = [...(state.photos[step.id] || []), compressed].slice(0, 3);
+                processed += 1;
+                if (processed === selectedFiles.length) {
+                  saveState();
+                  renderDetailPanel();
+                  showToast('Foto aggiunta con successo!');
+                }
+              };
+              img.src = String(reader.result || '');
+            };
+            reader.readAsDataURL(file);
+          });
+        }
+
+        function saveNote(withToast = true) {
+          const input = document.getElementById('stepNoteInput');
+          if (!input) return;
+          state.notes[state.selectedStepId] = input.value;
+          saveState();
+          const status = document.getElementById('noteSavedStatus');
+          if (status) status.textContent = 'Salvato \u2713';
+          if (withToast) showToast('Nota salvata!');
+        }
+
+        function launchConfetti() {
+          const colors = ['#f59e0b', '#f43f5e', '#38bdf8', '#34d399', '#a855f7'];
+          for (let i = 0; i < 45; i++) {
+            const el = document.createElement('div');
+            el.className = 'confetti-piece';
+            el.style.left = `${Math.random() * 100}vw`;
+            el.style.backgroundColor = colors[i % colors.length];
+            el.style.animationDuration = `${2.2 + Math.random() * 1.8}s`;
+            el.style.animationDelay = `${Math.random() * 0.45}s`;
+            document.body.appendChild(el);
+            setTimeout(() => el.remove(), 4500);
+          }
+        }
+
+        function revealGift() {
+          state.giftRevealed = true;
+          saveState();
+          refreshUI(false);
+          launchConfetti();
+          showToast('Sorpresa svelata: Disneyland Paris!');
+        }
+
+        function triggerDownload(blob, filename) {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = filename;
+          a.rel = 'noopener noreferrer';
+          a.style.display = 'none';
+          document.body.appendChild(a);
+          a.click();
+          setTimeout(() => {
+            a.remove();
+            URL.revokeObjectURL(url);
+          }, 2500);
+        }
+
+        function exportBackupJson() {
+          try {
+            const payload = {
+              exportedAt: new Date().toISOString(),
+              giftRevealed: Boolean(state.giftRevealed),
+              photoScheduleStart: Number(state.photoScheduleStart) || DEFAULT_PHOTO_START_MS,
+              notes: sanitizeNotesMap(state.notes || {}),
+              photos: sanitizePhotosMap(state.photos),
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' });
+            const filename = `viaggi-milano-backup-${new Date().toISOString().slice(0, 10)}.json`;
+            triggerDownload(blob, filename);
+            showToast('Backup JSON esportato!');
+          } catch (err) {
+            showToast('Impossibile esportare il JSON in questo ambiente.');
+          }
+        }
+
+        function exportStandaloneHtml() {
+          try {
+            const payload = {
+              giftRevealed: Boolean(state.giftRevealed),
+              photoScheduleStart: Number(state.photoScheduleStart) || DEFAULT_PHOTO_START_MS,
+              notes: sanitizeNotesMap(state.notes || {}),
+              photos: sanitizePhotosMap(state.photos),
+            };
+            const safeJson = JSON.stringify(payload).replace(/</g, '\u003c');
+            const scriptTag =
+              '<script id="embedded-viaggi-data">window.__PRELOADED_VIAGGI_STATE__ = ' +
+              safeJson +
+              ';<' +
+              '/script>';
+            let html = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+            if (html.includes('id="embedded-viaggi-data"')) {
+              html = html.replace(/<script id="embedded-viaggi-data">[\s\S]*?<\/script>/, scriptTag);
+            } else {
+              html = html.replace('</head>', scriptTag + '\n  </head>');
+            }
+            const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+            triggerDownload(blob, 'viaggi-milano-con-foto.html');
+            showToast('File HTML con foto scaricato!');
+          } catch (err) {
+            showToast('Impossibile generare il file HTML.');
+          }
+        }
+
+        function copyTextFallback(text) {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).catch(() => {});
+          }
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          try {
+            document.execCommand('copy');
+          } catch (e) {}
+          ta.remove();
+        }
+
+        function generateAndCopyShareUrl() {
+          try {
+            if (window.location.protocol === 'file:') {
+              showToast('Carica il file su un hosting HTTPS (es. GitHub Pages) per creare un link condivisibile.');
+              return;
+            }
+            const payload = {
+              giftRevealed: Boolean(state.giftRevealed),
+              photoScheduleStart: Number(state.photoScheduleStart) || DEFAULT_PHOTO_START_MS,
+              notes: sanitizeNotesMap(state.notes || {}),
+              photos: sanitizePhotosMap(state.photos),
+            };
+            const jsonStr = JSON.stringify(payload);
+            const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
+            const baseUrl = window.location.href.split('#')[0];
+            const shareUrl = `${baseUrl}#viaggi=${b64}`;
+
+            if (shareUrl.length > 1800000) {
+              showToast('Troppe foto per un URL: usa "HTML + foto" o "Esporta JSON".');
+              return;
+            }
+
+            window.history.replaceState(null, '', `#viaggi=${b64}`);
+            copyTextFallback(shareUrl);
+            showToast('Link URL copiato negli appunti!');
+          } catch (err) {
+            showToast('Impossibile creare il link URL con i dati attuali.');
+          }
+        }
+
+        function importBackupJson(event) {
+          const file = event.target.files && event.target.files[0];
+          event.target.value = '';
+          if (!file) return;
+
+          const reader = new FileReader();
+          reader.onload = () => {
+            try {
+              const parsed = JSON.parse(String(reader.result || '{}'));
+              if (!parsed || typeof parsed !== 'object') throw new Error('JSON non valido');
+              if (typeof parsed.giftRevealed === 'boolean') state.giftRevealed = parsed.giftRevealed;
+              if (parsed.photoScheduleStart) state.photoScheduleStart = Number(parsed.photoScheduleStart) || DEFAULT_PHOTO_START_MS;
+              if (parsed.notes && typeof parsed.notes === 'object') {
+                state.notes = { ...state.notes, ...sanitizeNotesMap(parsed.notes) };
+              }
+              if (parsed.photos && typeof parsed.photos === 'object') {
+                state.photos = { ...state.photos, ...sanitizePhotosMap(parsed.photos) };
+              }
+              saveState();
+              refreshUI(false);
+              showToast('Backup JSON importato!');
+            } catch (err) {
+              showToast('File JSON non valido.');
+            }
+          };
+          reader.readAsText(file);
+        }
+
+        function bindEvents() {
+          document.getElementById('prevStepBtn')?.addEventListener('click', () => stepByDelta(-1));
+          document.getElementById('nextStepBtn')?.addEventListener('click', () => stepByDelta(1));
+
+          document.getElementById('yearFilter')?.addEventListener('change', (e) => {
+            state.yearFilter = e.target.value;
+            renderTimeline();
+          });
+
+          document.getElementById('modeFilter')?.addEventListener('change', (e) => {
+            state.modeFilter = e.target.value;
+            renderTimeline();
+          });
+
+          document.getElementById('styleGoogleBtn')?.addEventListener('click', () => applyMapStyle('google'));
+          document.getElementById('styleIllustratedBtn')?.addEventListener('click', () => applyMapStyle('illustrated'));
+          document.getElementById('styleDarkBtn')?.addEventListener('click', () => applyMapStyle('dark'));
+
+          document.getElementById('toggleZoomScopeBtn')?.addEventListener('click', (e) => {
+            state.zoomScope = state.zoomScope === 'europe' ? 'world' : 'europe';
+            e.currentTarget.textContent = state.zoomScope === 'world' ? '\ud83c\uddea\ud83c\uddfa Europa' : '\ud83c\udf0d Planisfero';
+            focusMapView();
+          });
+
+          document.getElementById('resetMapViewBtn')?.addEventListener('click', () => focusMapView());
+
+          document.getElementById('stepPhotoInput')?.addEventListener('change', handlePhotoUpload);
+          document.getElementById('saveNoteBtn')?.addEventListener('click', () => saveNote(true));
+          document.getElementById('stepNoteInput')?.addEventListener('input', () => saveNote(false));
+
+          document.getElementById('closeLightboxBtn')?.addEventListener('click', closeLightbox);
+          document.getElementById('photoLightboxModal')?.addEventListener('click', (e) => {
+            if (e.target.id === 'photoLightboxModal') closeLightbox();
+          });
+
+          document.getElementById('christmasAutoRevealBtn')?.addEventListener('click', revealGift);
+          document.getElementById('unlockGiftCodeBtn')?.addEventListener('click', () => {
+            const input = document.getElementById('giftSecretCodeInput');
+            const normalized = (input?.value || '').trim().toUpperCase().replace(/\s+/g, ' ');
+            if (SECRET_GIFT_CODES.includes(normalized)) {
+              if (input) input.value = '';
+              revealGift();
+            } else {
+              showToast('Codice segreto non corretto.');
+            }
+          });
+
+          document.getElementById('giftSecretCodeInput')?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              document.getElementById('unlockGiftCodeBtn')?.click();
+            }
+          });
+
+          document.getElementById('focusGiftStepBtn')?.addEventListener('click', () => {
+            selectStep(GIFT_STEP_2027.id, true);
+          });
+
+          document.getElementById('relockGiftBtn')?.addEventListener('click', () => {
+            state.giftRevealed = false;
+            if (state.selectedStepId === GIFT_STEP_2027.id) {
+              state.selectedStepId = 'step-01';
+            }
+            saveState();
+            refreshUI(true);
+            showToast('Regalo nascosto di nuovo.');
+          });
+
+          document.getElementById('startPhotoCountdownBtn')?.addEventListener('click', () => {
+            state.photoScheduleStart = Date.now();
+            saveState();
+            refreshUI(false);
+            showToast('Countdown foto avviato da ora (ogni 24h).');
+          });
+
+          document.getElementById('resetPhotoCountdownBtn')?.addEventListener('click', () => {
+            state.photoScheduleStart = DEFAULT_PHOTO_START_MS;
+            saveState();
+            refreshUI(false);
+            showToast('Calendario ripristinato all’11/12/2026.');
+          });
+
+          document.getElementById('exportBackupBtn')?.addEventListener('click', exportBackupJson);
+          document.getElementById('exportHtmlWithPhotosBtn')?.addEventListener('click', exportStandaloneHtml);
+          document.getElementById('generateShareUrlBtn')?.addEventListener('click', generateAndCopyShareUrl);
+          document.getElementById('importBackupInput')?.addEventListener('change', importBackupJson);
+
+          document.getElementById('togglePresentationBtn')?.addEventListener('click', () => {
+            state.presentationMode = !state.presentationMode;
+            document.body.classList.toggle('presentation-mode', state.presentationMode);
+            const label = document.getElementById('presentationLabel');
+            const icon = document.getElementById('presentationIcon');
+            if (label) label.textContent = state.presentationMode ? 'Esci da Modalit\u00e0 Regalo' : 'Modalit\u00e0 Regalo';
+            if (icon) icon.textContent = state.presentationMode ? '\u270f\ufe0f' : '\ud83c\udf81';
+            renderDetailPanel();
+            showToast(
+              state.presentationMode
+                ? 'Modalit\u00e0 Regalo attiva: controlli di modifica nascosti.'
+                : 'Modalit\u00e0 Modifica attiva.'
+            );
+          });
+        }
+
+        function boot() {
+          const urlParams = new URLSearchParams(window.location.search);
+          const isLocal = window.location.protocol === 'file:';
+          const allowEdit = isLocal || urlParams.get('edit') === '1';
+
+          state.presentationMode = true;
+          state.selectedStepId = 'step-01';
+          document.body.classList.add('presentation-mode');
+          document.body.classList.toggle('lock-edit-button', !allowEdit);
+
+          loadState();
+          initMap();
+          bindEvents();
+          refreshUI(false);
+          focusMapView();
+          if (map) {
+            setTimeout(() => {
+              try { map.invalidateSize({ pan: false }); } catch (e) {}
+            }, 300);
+          }
+        }
+
+        if (document.readyState === 'loading') {
+          document.addEventListener('DOMContentLoaded', boot);
+        } else {
+          boot();
+        }
+      })();
+    </script>
+  </body>
+</html>
